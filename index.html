@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Super Polímeros</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#1b1530;overflow:hidden;font-family:"Courier New",monospace;color:#fff}
+#g{position:fixed;inset:0}
+canvas{image-rendering:pixelated}
+.ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,12,40,.88);z-index:20;padding:12px}
+.ov.on{display:flex}
+.box{background:#2a2350;border:4px solid #ffd23f;box-shadow:6px 6px 0 #e8553e;padding:16px;max-width:620px;width:100%;max-height:92vh;overflow:auto;text-align:center;touch-action:pan-y}
+h1{color:#ffd23f;font-size:clamp(24px,6vw,48px);text-shadow:4px 4px #e8553e;margin-bottom:8px;line-height:1}
+h2{color:#ffd23f;margin:8px 0;font-size:18px}
+.b{display:block;width:100%;margin:6px 0;padding:10px;font:bold 16px "Courier New",monospace;background:#2fa86a;color:#fff;border:3px solid #fff;box-shadow:3px 3px 0 #000;cursor:pointer}
+.b:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.b.alt{background:#4a6fd1}
+small{color:#ccc}p{margin:6px 0;line-height:1.4;font-size:14px;text-align:left}
+#hud{position:fixed;top:0;left:0;right:0;display:none;align-items:center;gap:8px;padding:5px 10px;padding-top:max(5px,env(safe-area-inset-top));font-size:clamp(11px,1.9vw,15px);z-index:10;background:rgba(0,0,0,.5)}
+#hi{flex:1}
+#pb,#mu{font-size:18px;background:#ffd23f;border:2px solid #000;width:36px;height:30px}
+.cd{display:inline-block;width:44px;height:8px;background:#444;border:1px solid #fff;vertical-align:middle}.cd i{display:block;height:100%;background:#5f5}
+#tc{position:fixed;left:0;right:0;bottom:0;display:none;justify-content:space-between;padding:10px 18px;padding-bottom:max(10px,env(safe-area-inset-bottom));z-index:15;pointer-events:none}
+#tc div{display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
+#tc button{width:64px;height:64px;border-radius:50%;border:3px solid #fff;background:rgba(255,255,255,.22);color:#fff;font:bold 22px monospace}
+#tc button.big{width:78px;height:78px;background:rgba(47,168,106,.5)}
+#rot{display:none;position:fixed;top:40px;left:50%;transform:translateX(-50%);background:#e8553e;padding:6px 10px;z-index:30;font-size:13px}
+@media (orientation:portrait) and (pointer:coarse){#rot{display:block}}
+</style></head><body>
+<div id="g"></div>
+<div id="rot">↻ Gire o aparelho para jogar na horizontal</div>
+<div id="hud"><span id="hi"></span><button id="mu">🔊</button><button id="pb">⏸</button></div>
+<div id="tc"><div><button data-k="l">◀</button><button data-k="r">▶</button></div><div><button data-k="J">♻️</button><button data-k="K">🧬</button><button data-k="j" class="big">⤒</button></div></div>
+
+<div class="ov on" id="menu"><div class="box">
+<h1>SUPER<br>POLÍMEROS</h1><p style="text-align:center">Atravesse três mundos, colete materiais e use a Química para vencer o Senhor Termofixo.</p>
+<div id="dif" style="display:flex;gap:6px"></div><button class="b" onclick="startLv(1,1)">▶ Jogar</button><p id="bst" style="text-align:center"></p>
+<button class="b alt" onclick="selOpen()">Seleção de fases</button>
+<button class="b alt" onclick="enc('menu')">📘 Enciclopédia de polímeros</button>
+<p><b>Teclado:</b> A/D ou setas movem · Espaço pula · J reciclagem · K polimerização · ESC pausa.<br><b>Celular:</b> botões na tela.<br>♻️ Garrafas = projétil (recarga 15 s). 🧬 Monômeros = plataforma no ar ou barreira no chão (recarga 15 s). Pule em cima dos inimigos. Livros 📕 trazem desafios. Monstros espinhosos só caem com ♻️.</p>
+</div></div>
+<div class="ov" id="sel"><div class="box"><h1>Fases</h1>
+<div id="sl"></div>
+<button class="b alt" onclick="show('menu')">Voltar</button></div></div>
+<div class="ov" id="pause"><div class="box"><h1>Pausa</h1>
+<button class="b" onclick="resume()">Continuar</button>
+<button class="b alt" onclick="enc('pause')">📘 Enciclopédia</button><button class="b alt" onclick="report('pause')">📊 Relatório</button>
+<button class="b alt" onclick="toMenu()">Menu inicial</button></div></div>
+<div class="ov" id="enc"><div class="box"><h1>Enciclopédia</h1><div id="el"></div><button class="b alt" onclick="show(encB)">Voltar</button></div></div>
+<div class="ov" id="quiz"><div class="box" id="qb"></div></div>
+<div class="ov" id="rep"><div class="box"><div id="rl"></div><button class="b" id="rc"></button><button class="b alt" onclick="show(repB)">Voltar</button></div></div>
+<div class="ov" id="msg"><div class="box" id="mb"></div></div>
+
+<script>
+const P={k:0x111111,w:0xffffff,g:0x22aa66,s:0xffcc99,b:0x3366cc,y:0xffdd22,o:0xee8833,a:0x9999aa,r:0xdd3333,p:0xaa44dd,c:0x99ddff,m:0x44cc44,d:0x442222,R:0xbb2222};
+const LN=['Floresta dos Polímeros','Fábrica da Polimerização','Laboratório do Futuro'];
+const Q={1:[
+{q:'O que é um monômero?',o:['Pequena molécula que se repete para formar o polímero','Um polímero gigante','Um plástico reciclado','Um metal leve'],a:0,e:'Monômeros são unidades pequenas que se ligam em sequência formando macromoléculas: os polímeros.'},
+{q:'Qual destes é um polímero NATURAL?',o:['PVC','PET','Celulose','Náilon'],a:2,e:'A celulose é produzida pelas plantas a partir da glicose. PVC, PET e náilon são sintéticos, feitos na indústria.'},
+{q:'O amido é formado pela união de qual monômero?',o:['Eteno','Glicose','Aminoácido','Cloreto de vinila'],a:1,e:'Amido e celulose são polímeros da glicose; mudam apenas o tipo de ligação entre as unidades.'},
+{q:'Proteínas são polímeros formados por:',o:['Nucleotídeos','Aminoácidos','Glicose','Eteno'],a:1,e:'Proteínas são cadeias de aminoácidos (ligações peptídicas). Nucleotídeos formam o DNA.'},
+{q:'O PVC é obtido a partir de:',o:['Cloreto de vinila','Glicose','Ácido lático','Nucleotídeos'],a:0,e:'PVC = poli(cloreto de vinila), polímero sintético usado em tubos e cabos.'},
+{q:'O DNA é um polímero formado por:',o:['Nucleotídeos','Aminoácidos','Glicose','Eteno'],a:0,e:'Cada nucleotídeo tem açúcar, fosfato e base nitrogenada; juntos formam a dupla hélice.'},
+{q:'O prefixo “poli” em polímero significa:',o:['Muitos','Um','Plástico','Natural'],a:0,e:'Poli = muitos; meros = partes. Polímero é “muitas partes” repetidas.'},
+{q:'Qual destes é um polímero SINTÉTICO?',o:['PET','Amido','Celulose','Proteína'],a:0,e:'O PET é produzido na indústria; os demais são feitos por seres vivos.'},
+{q:'Celulose e amido diferem principalmente:',o:['No tipo de ligação entre as glicoses','No monômero usado','Por um ser sintético','Pela presença de cloro'],a:0,e:'Ambos são feitos de glicose; a forma da ligação muda as propriedades (fibra x reserva de energia).'},
+{q:'Garrafas de refrigerante geralmente são feitas de:',o:['PET','Celulose','DNA','Amido'],a:0,e:'O PET é leve, transparente e resistente, ideal para garrafas.'}],
+2:[
+{q:'Na polimerização por adição:',o:['Os monômeros se somam sem perder átomos','Sempre se libera água','Só ocorre em seres vivos','Não existe ligação dupla'],a:0,e:'Na adição, a ligação dupla C=C se abre e os monômeros se unem sem formar subprodutos.'},
+{q:'O polietileno (PE) é formado a partir do:',o:['Eteno (etileno)','Ácido tereftálico','Glicose','Ácido lático'],a:0,e:'n CH2=CH2 → (–CH2–CH2–)n: adição do eteno.'},
+{q:'Na polimerização por condensação geralmente:',o:['Libera-se uma molécula pequena, como água','Não há subprodutos','Só reagem monômeros com C=C','O polímero se quebra'],a:0,e:'Na condensação, grupos funcionais reagem e liberam moléculas pequenas (H2O, HCl...).'},
+{q:'O PET é formado por condensação entre:',o:['Ácido tereftálico e etilenoglicol','Eteno e propeno','Glicose e frutose','Cloreto de vinila e água'],a:0,e:'O PET é um poliéster: o diácido reage com o diálcool liberando água.'},
+{q:'Qual polímero é típico de condensação?',o:['PE','PVC','PET','PP'],a:2,e:'PE, PVC e PP vêm de adição. O PET vem de condensação.'},
+{q:'Qual monômero gera o PVC por adição?',o:['Cloreto de vinila','Etilenoglicol','Glicose','Ácido lático'],a:0,e:'A ligação dupla do cloreto de vinila se abre e as unidades se somam.'},
+{q:'Que subproduto se forma na síntese do PET?',o:['Água','Gás carbônico','Nenhum','Eteno'],a:0,e:'A reação entre o ácido e o álcool libera água: típico da condensação.'},
+{q:'Para haver polimerização por adição, o monômero precisa ter:',o:['Ligação dupla C=C','Dois grupos ácidos','Nitrogênio','Um átomo de metal'],a:0,e:'É a ligação dupla que se abre para unir as unidades.'},
+{q:'O náilon é obtido por:',o:['Condensação','Adição','Fermentação','Fusão nuclear'],a:0,e:'Diácido + diamina formam uma poliamida liberando água: condensação.'},
+{q:'Em n CH2=CH2 → (–CH2–CH2–)n, o “n” indica:',o:['Muitas unidades repetidas','Nitrogênio','Um único átomo','A temperatura'],a:0,e:'n representa o grande número de monômeros unidos na cadeia.'}],
+3:[
+{q:'Um termoplástico:',o:['Amolece ao aquecer e pode ser remoldado','Nunca amolece','É sempre natural','Não pode ser reciclado'],a:0,e:'Termoplásticos (PE, PET, PP) amolecem com calor e podem ser remoldados, o que facilita a reciclagem.'},
+{q:'Termofixos, como a baquelite:',o:['Têm ligações cruzadas e não podem ser remoldados','Derretem com facilidade','São sempre biodegradáveis','São monômeros'],a:0,e:'A rede de ligações cruzadas impede que o termofixo amoleça: ao aquecer, ele se degrada.'},
+{q:'O PLA é produzido a partir de:',o:['Ácido lático de fontes renováveis','Somente petróleo','Cloreto de vinila','Etilenoglicol'],a:0,e:'O PLA vem do ácido lático (milho, cana) e é biodegradável em compostagem industrial.'},
+{q:'O bio-PE (plástico verde) é:',o:['Igual ao PE, mas feito do etanol da cana','Biodegradável em poucos dias','Um termofixo','Feito de amido puro'],a:0,e:'É o mesmo polietileno, porém de fonte renovável. É reciclável, mas não biodegradável.'},
+{q:'A reciclagem química consiste em:',o:['Quebrar o polímero em monômeros ou matérias-primas','Apenas derreter e remoldar','Queimar para gerar energia','Enterrar em aterro'],a:0,e:'Derreter e remoldar é reciclagem mecânica. A química despolimeriza o material.'},
+{q:'Qual destes é um termofixo?',o:['Baquelite','PET','PE','PP'],a:0,e:'A baquelite forma uma rede rígida; PET, PE e PP são termoplásticos.'},
+{q:'Por que o PLA é chamado de biopolímero?',o:['Vem de fonte renovável e é biodegradável','Vem só do petróleo','É um metal','Não pode ser descartado'],a:0,e:'Biopolímeros têm origem renovável e/ou são degradados por micro-organismos.'},
+{q:'Uma vantagem da reciclagem química é:',o:['Recuperar monômeros com pureza de material novo','Não gastar energia','Dispensar a coleta seletiva','Transformar plástico em metal'],a:0,e:'Ela aproveita até plásticos misturados ou degradados, mas exige energia e indústria.'},
+{q:'Qual código de reciclagem identifica o PET?',o:['Número 1','Número 6','Número 9','Não tem código'],a:0,e:'O 1 no triângulo indica PET; o 2 é PEAD e o 3 é PVC.'},
+{q:'Por que termoplásticos são mais fáceis de reciclar?',o:['Podem ser derretidos e remoldados','Não amolecem','São metais','Têm ligações cruzadas'],a:0,e:'Sem rede de ligações cruzadas, as cadeias deslizam ao aquecer e o material é remoldado.'}],
+B:[
+{q:'Por que o Senhor Termofixo não pode ser derretido e remoldado?',o:['Tem ligações cruzadas em rede tridimensional','É um monômero','É termoplástico','É feito de amido'],a:0,e:'As ligações cruzadas travam as cadeias: o calor não as faz deslizar, só degrada o material.'},
+{q:'Qual opção substitui um descartável fóssil com menor impacto?',o:['PLA, um biopolímero','Baquelite','PVC','Isopor'],a:0,e:'O PLA vem de fonte renovável e pode ser compostado industrialmente.'},
+{q:'Despolimerizar PET em seus monômeros é:',o:['Reciclagem química','Reciclagem mecânica','Polimerização por adição','Combustão'],a:0,e:'Voltar aos monômeros permite produzir PET novo com qualidade de material virgem.'},
+{q:'O que acontece ao aquecer um termofixo?',o:['Ele se degrada sem amolecer','Ele derrete e flui','Vira monômero sozinho','Fica transparente'],a:0,e:'As ligações cruzadas não deixam as cadeias deslizarem; o material carboniza.'},
+{q:'O bio-PE ajuda o ambiente porque:',o:['A cana retira CO2 do ar ao crescer','Some em poucos dias','Não pode ser reciclado','É um termofixo'],a:0,e:'A fonte renovável captura CO2; mesmo assim o bio-PE deve ir para a reciclagem.'}]};
+const E=[[1,'Monômero','Pequena molécula que se liga a outras para formar um polímero. Ex.: eteno, glicose, aminoácidos.'],
+[1,'Polímero','Macromolécula formada pela repetição de muitos monômeros (poli = muitos, meros = partes).'],
+[1,'Celulose','Polímero natural da glicose; forma a parede das células vegetais, o papel e o algodão.'],
+[1,'Amido','Polímero natural da glicose, reserva de energia das plantas (batata, arroz, milho).'],
+[1,'Proteínas e DNA','Polímeros naturais: proteínas são cadeias de aminoácidos; o DNA é formado por nucleotídeos.'],
+[1,'PVC e PET','Polímeros sintéticos: PVC (cloreto de vinila) em tubos; PET (poliéster) em garrafas.'],
+[2,'Polimerização por adição','Monômeros com ligação dupla C=C se abrem e se somam sem subprodutos. Ex.: PE, PP, PVC.'],
+[2,'Polimerização por condensação','Monômeros com dois grupos funcionais reagem e liberam moléculas pequenas, como água. Ex.: PET, náilon.'],
+[2,'PE (polietileno)','n CH2=CH2 → (–CH2–CH2–)n. Sacolas, filmes e frascos.'],
+[2,'Formação do PET','Ácido tereftálico + etilenoglicol → PET + água. Garrafas e fibras têxteis.'],
+[3,'Termoplásticos','Amolecem ao aquecer e endurecem ao esfriar; podem ser remoldados. Ex.: PE, PET, PP.'],
+[3,'Termofixos','Têm ligações cruzadas em rede e não amolecem com calor. Ex.: baquelite, resina epóxi.'],
+[3,'Biopolímeros','Polímeros de fonte renovável e/ou biodegradáveis.'],
+[3,'Bio-PE','Polietileno feito do etanol da cana: igual ao PE comum e reciclável.'],
+[3,'PLA','Poli(ácido lático), de milho ou cana; biodegradável em compostagem industrial.'],
+[3,'Reciclagem química','Quebra as cadeias do polímero em monômeros ou matérias-primas para fazer plástico novo.']];
+const D=[{l:5,s:.8,e:.7,p:.28,g:2},{l:3,s:1,e:1,p:.38,g:3},{l:2,s:1.2,e:1.3,p:.45,g:3}];let DIF=1,ST={lives:3,score:0,pl:2,mo:2},T={},UN={},encB='menu';const QI={};
+try{UN=JSON.parse(localStorage.getItem('sp_un')||'{}')}catch(e){}
+const $=i=>document.getElementById(i),touch='ontouchstart'in window||navigator.maxTouchPoints>0;
+let AC,MU=0,mt,mi=0;
+function tone(f,d,ty='square',v=.08,sl=0){if(MU||!AC)return;try{const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=ty;o.frequency.setValueAtTime(f,t);if(sl)o.frequency.exponentialRampToValueAtTime(sl,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}}
+const ar=(a,ms)=>a.forEach((f,i)=>setTimeout(()=>tone(f,.15),i*ms));
+const SFX={jump:()=>tone(300,.15,'square',.05,700),coin:()=>ar([988,1319],70),hit:()=>tone(220,.3,'sawtooth',.1,60),kill:()=>tone(520,.15,'square',.07,120),shot:()=>tone(900,.12,'triangle',.08,300),poly:()=>tone(200,.25,'triangle',.1,520),ok:()=>ar([523,659,784],90),bad:()=>tone(220,.4,'sawtooth',.07,110),win:()=>ar([523,659,784,1047],130)};
+const MEL=[[262,330,392,330],[220,262,330,262],[196,247,294,247],[175,220,262,220]];
+function music(on){clearInterval(mt);if(on)mt=setInterval(()=>{if(!document.querySelector('.ov.on')){const b=MEL[Math.floor(mi/8)%4];tone(b[mi%4]*(mi%8<4?1:2),.18,'triangle',.035);if(mi%4==0)tone(b[0]/2,.3,'square',.025)}mi++},200)}
+function best(){try{const b=+localStorage.getItem('sp_best')||0;if(ST.score>b)localStorage.setItem('sp_best',ST.score);return Math.max(b,ST.score)}catch(e){return ST.score}}
+function setDif(d){DIF=d;sv('sp_dif',d);$('dif').innerHTML=['Fácil','Normal','Difícil'].map((t,i)=>`<button class="b ${i==d?'':'alt'}" onclick="setDif(${i})">${t}</button>`).join('')}
+let UL=1,repB='msg';try{UL=+localStorage.getItem('sp_ul')||1;const sd=localStorage.getItem('sp_dif');if(sd!==null)DIF=+sd}catch(e){}
+function sv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function selOpen(){$('sl').innerHTML=LN.map((n,i)=>i<UL?`<button class="b" onclick="startLv(${i+1},1)">${i+1} · ${n}</button>`:`<button class="b alt" disabled style="opacity:.5">🔒 ${i+1} · ${n}</button>`).join('');show('sel')}
+function report(b){repB=b;const L=ST.log||[],k=L.filter(x=>x.ok).length,pc=L.length?Math.round(k*100/L.length):0;
+$('rl').innerHTML=`<h1>Relatório</h1><p>Acertos: ${k} de ${L.length} (${pc}%) · Pontos: ${ST.score} · ${['Fácil','Normal','Difícil'][DIF]}</p>`+(L.map(x=>`<p>${x.ok?'✅':'❌'} ${x.q}${x.ok?'':'<br><small>Marcou: '+x.m+' · Certa: '+x.c+'</small>'}</p>`).join('')||'<p>Nenhuma pergunta respondida ainda.</p>');
+$('rc').textContent='📋 Copiar resultado';$('rc').onclick=()=>{const t='Super Polímeros — '+new Date().toLocaleDateString('pt-BR')+`\nAcertos: ${k}/${L.length} (${pc}%) · Pontos: ${ST.score}\n`+L.map(x=>(x.ok?'[OK] ':'[ERRO] ')+x.q).join('\n');
+try{navigator.clipboard.writeText(t).then(()=>$('rc').textContent='✔ Copiado!').catch(()=>{})}catch(e){}};show('rep')}
+function show(id){document.querySelectorAll('.ov').forEach(o=>o.classList.toggle('on',o.id==id));T={}}
+function msg(h,bs){$('mb').innerHTML=h;bs.forEach(([t,f])=>{const b=document.createElement('button');b.className='b';b.textContent=t;b.onclick=f;$('mb').appendChild(b)});show('msg')}
+function startLv(l,r){if(r)ST={lives:D[DIF].l,score:0,pl:2,mo:2,ok:0,log:[]};try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}music(1);show(null);$('hud').style.display='flex';if(touch)$('tc').style.display='flex';game.scene.stop('G');game.scene.start('G',{lv:l})}
+function toMenu(){music(0);$('bst').textContent='🏆 Recorde: '+best();game.scene.stop('G');$('hud').style.display='none';$('tc').style.display='none';show('menu')}
+function enc(b){encB=b;$('el').innerHTML=E.map(e=>`<p><b style="color:${UN[e[1]]?'#5f5':'#ffd23f'}">${UN[e[1]]?'✔ ':''}${e[1]}</b> <small>(Fase ${e[0]})</small><br>${e[2]}</p>`).join('');show('enc')}
+function gs(){return game.scene.getScene('G')}
+function pause(){const s=gs();if(!s||!s.sys.isActive()||s.done)return;s.scene.pause();show('pause')}
+function resume(){show(null);game.scene.resume('G')}
+function pickQ(k){const a=Q[k];QI[k]=(QI[k]===undefined?Math.floor(Math.random()*a.length):QI[k])+1;return a[QI[k]%a.length]}
+function quiz(sc,q,cb,intro){sc.scene.pause();const o=q.o.map((t,i)=>[t,i]).sort(()=>Math.random()-.5);
+$('qb').innerHTML=(intro?'<p>'+intro+'</p><hr>':'')+'<h2>❓ '+q.q+'</h2>'+o.map(x=>`<button class="b alt" data-i="${x[1]}">${x[0]}</button>`).join('');
+$('qb').querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,ok=i==q.a;let bon='';(ST.log=ST.log||[]).push({q:q.q,ok,m:q.o[i],c:q.o[q.a]});if(ok){SFX.ok();ST.ok=(ST.ok||0)+1;sc.cdR=sc.cdP=0;bon='<p>⚡ Poderes recarregados!'+(ST.ok%3==0?(ST.lives++,' ❤️ +1 vida por 3 acertos!'):'')+'</p>'}else SFX.bad();
+$('qb').innerHTML=`<h2>${ok?'✅ Correto!':'❌ Resposta incorreta'}</h2>`+(ok?'':`<p>Você marcou “${q.o[i]}”, que não está certo. A resposta correta é “${q.o[q.a]}”.</p>`)+`<p>📖 ${q.e}</p>${bon}<button class="b" id="qc">Continuar</button>`;
+$('qc').onclick=()=>{show(null);sc.scene.resume();cb(ok)}});show('quiz')}
+addEventListener('keydown',e=>{if(e.key=='Escape'){if($('pause').classList.contains('on'))resume();else if(!document.querySelector('.ov.on'))pause()}});
+$('pb').onclick=pause;$('mu').onclick=()=>{MU=!MU;$('mu').textContent=MU?'🔇':'🔊'};setDif(DIF);$('bst').textContent='🏆 Recorde: '+best();
+document.querySelectorAll('#tc button').forEach(b=>{const k=b.dataset.k;
+b.addEventListener('pointerdown',e=>{e.preventDefault();T[k]=1;const s=gs();if(s&&s.sys.isActive()){if(k=='J')s.rec();if(k=='K')s.poly()}});
+['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>T[k]=0))});
+
+function px(s,k,rows,z){const g=s.make.graphics({add:false}),f=(x,y)=>{const c=(rows[y]||'')[x];return c&&c!='.'};g.fillStyle(0x140c1c);
+rows.forEach((r,y)=>[...r].forEach((c,x)=>{if(f(x,y))[[1,0],[-1,0],[0,1],[0,-1]].forEach(([a,b])=>{if(!f(x+a,y+b))g.fillRect((x+1+a)*z,(y+1+b)*z,z,z)})}));
+rows.forEach((r,y)=>[...r].forEach((c,x)=>{if(c!='.'){g.fillStyle(P[c]);g.fillRect((x+1)*z,(y+1)*z,z,z)}}));g.generateTexture(k,(rows[0].length+2)*z,(rows.length+2)*z);g.destroy()}
+class B extends Phaser.Scene{constructor(){super('B')}
+create(){const pl=['..gggg..','.gggggg.','.skwwks.','.ssssss.','..ssss..','.bbyybb.','sbbyybbs','..bbbb..'];
+px(this,'pa',[...pl,'..b..b..','.kk..kk.'],4);px(this,'pb',[...pl,'.b....b.','kk....kk'],4);
+const e1=['..oooo..','.oooooo.','oowoowoo','ookookoo','oooooooo','oooooooo','.oooooo.'];
+px(this,'e1a',[...e1,'o.o..o.o'],4);px(this,'e1b',[...e1,'.o.oo.o.'],4);
+const e2=['...rr...','...aa...','aaaaaaaa','awwaawwa','akwaakwa','aaaaaaaa','.aaaaaa.'];
+px(this,'e2a',[...e2,'.k....k.'],4);px(this,'e2b',[...e2,'k......k'],4);
+px(this,'e3a',['p......p','pp.pp.pp','pppppppp','.pwppwp.','.pkppkp.','..pppp..','...pp...','........'],4);
+px(this,'e3b',['........','...pp...','.pppppp.','ppwppwpp','ppkppkpp','p.pppp.p','...pp...','........'],4);
+px(this,'boss',['..y..yy..y..','.yyyyyyyyyy.','dddddddddddd','dRRRdRRdRRRd','dRwkRRRRwkRd','dRRRRRRRRRRd','dRkkkkkkkkRd','dRRRRRRRRRRd','dddRddddRddd','dRRRdRRdRRRd','dd.dd..dd.dd','dd.dd..dd.dd'],8);
+const e4=['..w..w..','.wrwwrw.','rrrrrrrr','rwrrrwrr','rrrrrrrr','.ykyyky.','.yyyyyy.'];
+px(this,'e4a',[...e4,'.k....k.'],4);px(this,'e4b',[...e4,'k......k'],4);
+px(this,'coin',['..yy..','.yyyy.','yyoyyy','yyoyyy','yyoyyy','yyoyyy','.yyyy.','..yy..'],3);
+px(this,'bot',['.cc.','.ww.','cccc','cwcc','cwcc','cccc','cccc','cccc'],4);
+px(this,'mon',['.mm...','mmmm..','.mmkk.','..kkmm','..mmmm','...mm.'],4);
+px(this,'book',['RRRRR.','Rwwwrr','Rwkwrr','Rwwwrr','RRRRRR','.wwwww'],4);
+const G=(k,w,h,f)=>{const g=this.make.graphics({add:false});f(g);g.generateTexture(k,w,h);g.destroy()};
+[[0x8b5a2b,0x33cc33,0x6b4220],[0x666677,0xff8800,0x444455],[0xddddee,0x44ccff,0xaaaabb]].forEach((c,i)=>{
+G('g'+(i+1),32,32,g=>g.fillStyle(c[0]).fillRect(0,0,32,32).fillStyle(c[2]).fillRect(0,26,32,6).fillRect(4,13,4,4).fillRect(20,19,5,4).fillRect(12,9,3,3).fillStyle(c[1]).fillRect(0,0,32,7).fillRect(3,7,3,3).fillRect(16,7,4,2).fillRect(27,7,2,4).fillStyle(0xffffff,.35).fillRect(0,0,32,2));
+G('k'+(i+1),32,32,g=>g.fillStyle(c[1]).fillRect(0,0,32,32).fillStyle(0xffffff,.3).fillRect(2,2,12,2).fillRect(18,2,12,2).fillRect(10,19,12,2).fillStyle(c[2]).fillRect(0,15,32,2).fillRect(15,0,2,15).fillRect(7,17,2,15).fillRect(23,17,2,15).fillRect(0,30,32,2))});
+G('spark',6,6,g=>g.fillStyle(0xffffff).fillRect(0,0,6,6));
+G('bar',16,16,g=>g.fillStyle(0x44ff88).fillRect(0,0,16,16).fillStyle(0x117744).fillRect(0,0,16,2).fillRect(0,14,16,2).fillRect(3,6,4,4).fillRect(10,6,4,4).fillRect(7,7,3,2));
+G('shot',14,14,g=>g.fillStyle(0x33ee66).fillCircle(7,7,7).fillStyle(0xffffff).fillCircle(5,5,2));
+G('resin',16,16,g=>g.fillStyle(0x991111).fillCircle(8,8,8).fillStyle(0xff6644).fillCircle(6,6,3));
+G('flag',48,160,g=>g.fillStyle(0xcccccc).fillRect(20,0,6,160).fillStyle(0xffdd22).fillCircle(23,4,6).fillStyle(0x22aa66).fillTriangle(26,12,48,26,26,40));
+['e1','e2','e3','e4'].forEach(k=>this.anims.create({key:k,frames:[{key:k+'a'},{key:k+'b'}],frameRate:4,repeat:-1}));
+this.anims.create({key:'p',frames:[{key:'pa'},{key:'pb'}],frameRate:8,repeat:-1})}}
+
+class G extends Phaser.Scene{constructor(){super('G')}
+init(d){this.lv=d.lv||1}
+create(){const L=this.lv,W=190*32,H=540,gy=H-64;Object.assign(this,{spc:0,gm:[],W,gy,done:0,fin:0,cp:0,bq:0,inv:0,cdR:0,cdP:0,bi:0,bt:0,bj:0,ht:0,cpx:80});
+let sd=L*977;const r=()=>(sd=(sd*9301+49297)%233280)/233280;
+this.physics.world.setBounds(0,0,W,H+200);
+const cam=this.cameras.main;cam.setBounds(0,0,W,H);const sk=[[0x3a8eff,0xd8f4ff],[0x140a26,0x7a3a4a],[0x7d9cff,0xf4f8ff]][L-1];
+this.add.graphics().setScrollFactor(0).fillGradientStyle(sk[0],sk[0],sk[1],sk[1],1).fillRect(0,0,960,540).fillStyle(L==2?0xff9966:0xfff3a0,.9).fillCircle(820,95,42).fillStyle(0xffffff,.25).fillCircle(820,95,58);
+if(L!=2){const cl=this.add.graphics().setScrollFactor(.15);cl.fillStyle(0xffffff,.9);for(let i=0;i<16;i++){const x=i*260+r()*120,y=40+r()*120;cl.fillEllipse(x,y,90,30).fillEllipse(x+30,y-12,60,30)}}
+const bg=this.add.graphics().setScrollFactor(.35),cc=[[0x3d9a3d,0x2e7d32],[0x2a2140,0x4a3a66],[0xa9b8e0,0x8fa2d6]][L-1];
+for(let i=0;i<32;i++){const x=i*200+r()*80,h=70+r()*130;bg.fillStyle(cc[i%2]);
+if(L==1){bg.fillCircle(x,H-40,h);bg.fillStyle(0x6b4220).fillRect(x+60,H-150,12,110).fillStyle(0x1f6b2a).fillCircle(x+66,H-160,34)}
+else if(L==2){bg.fillRect(x,H-60-h*1.4,80,h*1.4+60).fillRect(x+24,H-100-h*1.6,22,60);bg.fillStyle(0xffaa33).fillRect(x+12,H-40-h,12,10).fillRect(x+50,H-40-h,12,10)}
+else{bg.fillRect(x+40,H-70-h,26,h*.5).fillCircle(x+53,H-70-h*.35,h*.42);bg.fillStyle(0x66ffcc,.6).fillCircle(x+53,H-60-h*.25,h*.3)}}
+const md=this.add.graphics().setScrollFactor(.6);for(let i=0;i<32;i++){const x=i*170+r()*60;
+if(L==1)md.fillStyle(0x2e8b3e).fillCircle(x,H-64,28).fillCircle(x+26,H-72,34).fillCircle(x+52,H-64,26).fillStyle(0x4cbb55).fillCircle(x+20,H-82,10);
+else if(L==2)md.fillStyle(0x4a4a5e).fillRect(x,H-160,18,100).fillRect(x,H-160,80,16).fillStyle(0xff8800).fillRect(x+60,H-164,8,24);
+else md.fillStyle(0x9fe8ff,.55).fillRoundedRect(x,H-140,26,80,8).fillStyle(0x66ffcc,.7).fillRect(x+4,H-100,18,36)}
+this.add.particles(0,0,'spark',{x:{min:0,max:960},y:L==3?560:-10,lifespan:7000,speedY:L==3?{min:-40,max:-20}:{min:20,max:45},speedX:{min:-25,max:25},scale:{min:.4,max:1},alpha:{start:.7,end:0},tint:[0x9be37a,0xff9944,0x9fe8ff][L-1],frequency:250}).setScrollFactor(0);
+this.sol=this.physics.add.staticGroup();this.ene=this.physics.add.group();
+this.items=this.physics.add.group({allowGravity:false});this.shots=this.physics.add.group({allowGravity:false});this.esh=this.physics.add.group({allowGravity:false});
+const gr=(c,n)=>{if(n<=0)return;for(let i=c;i<c+n;i++)this.gm[i]=1;this.box(c*32,gy,n*32,64,'g'+L)},it=(x,y,k)=>this.items.create(x,y,k);
+gr(0,12);if(L==1)[[150,'◀ ▶ ou A/D: andar\nEspaço ou ⤒: pular'],[360,'Pule na cabeça dos monstros!\nOs vermelhos espinhosos\nsó caem com ♻️'],[620,'♻️ Garrafa = tiro (J)\n🧬 Monômero = ponte (K)\n📕 Livro = desafio']].forEach(([x,t])=>this.add.text(x,gy-120,t,{fontFamily:'monospace',fontSize:'13px',color:'#fff',backgroundColor:'#5a3a1a',padding:{x:6,y:4},align:'center'}).setOrigin(.5));let c=12,bk=0;const end=L==3?150:175;
+while(c<end){if(!this.spc&&c>end*.6){this.spc=1;it(c*32-40,gy-50,'mon');it(c*32-80,gy-50,'mon');this.add.text(c*32-60,gy-160,'🧬 Buraco gigante!\nPule e aperte K / 🧬\npara criar uma ponte',{fontFamily:'monospace',fontSize:'13px',color:'#fff',stroke:'#000',strokeThickness:4,align:'center'}).setOrigin(.5);c+=7}
+else if(r()<D[DIF].p&&c>14)c+=2+Math.floor(r()*D[DIF].g);
+const n=6+Math.floor(r()*7),x0=c*32;gr(c,n);if(!this.cp&&c>end/2){this.cp=1;this.cpx=x0+48}
+for(let i=0;i<n;i+=2)if(r()<.4)it(x0+i*32+16,gy-22,'coin');
+if(r()<.6){const py=gy-(r()<.5?96:128),pw=3+Math.floor(r()*3),pxx=x0+32*Math.floor(r()*(n-pw+1));this.box(pxx,py,pw*32,32,'k'+L);it(pxx+16,py-22,r()<.5?'bot':'mon');for(let i=1;i<pw;i++)it(pxx+i*32+16,py-22,'coin')}
+if(r()<.35)it(x0+48,gy-50,r()<.5?'bot':'mon');
+if(r()<.85*D[DIF].e&&c>16)this.enemy(x0+n*16,gy-24);
+if(r()<(.3+L*.15)*D[DIF].e&&c>16)this.enemy(x0+n*26,gy-24);
+if(r()<(.22+L*.08)*D[DIF].e&&c>20)this.enemy(x0+n*8,gy-24,1);
+if(bk<3&&c>(bk+1)*end/4){it(x0+n*16,gy-90,'book');bk++}
+c+=n}
+gr(c,W/32-c);this.cp=0;
+this.tweens.add({targets:this.items.getChildren(),y:'-=6',yoyo:true,repeat:-1,duration:600});
+this.tweens.add({targets:this.items.getChildren().filter(i=>i.texture.key=='coin'),scaleX:.2,yoyo:true,repeat:-1,duration:380});
+this.tweens.add({targets:this.items.getChildren().filter(i=>i.texture.key=='bot'||i.texture.key=='mon'),scale:1.25,yoyo:true,repeat:-1,duration:450});
+const p=this.pl=this.physics.add.sprite(80,gy-40,'pa');p.body.setSize(22,38).setOffset(9,6);
+cam.startFollow(p,true,.12,.12);
+this.physics.add.collider([p,this.ene],this.sol);
+this.physics.add.collider(this.shots,this.sol,s=>s.destroy());
+this.physics.add.overlap(p,this.items,(a,i)=>this.pick(i));
+this.physics.add.overlap(p,this.ene,(a,e)=>this.touch(e));
+this.physics.add.overlap(this.shots,this.ene,(s,e)=>{s.destroy();this.kill(e)});
+this.physics.add.overlap(p,this.esh,(a,s)=>{s.destroy();this.hurt()});
+if(L<3){this.flag=this.physics.add.staticImage(W-160,gy-80,'flag');this.physics.add.overlap(p,this.flag,()=>this.win())}
+else{const b=this.boss=this.physics.add.sprite(W-260,gy-60,'boss');b.hp=5;b.sp=120;this.physics.add.collider(b,this.sol);
+this.physics.add.overlap(p,b,()=>this.bossTouch());this.physics.add.overlap(b,this.shots,(x,s)=>{s.destroy();this.bossQ()});
+this.bh=this.add.text(0,0,'',{fontFamily:'monospace',fontSize:'16px',color:'#fff',stroke:'#000',strokeThickness:4}).setOrigin(.5)}
+this.k=this.input.keyboard.addKeys('A,D,W,SPACE,J,K,UP,LEFT,RIGHT');
+const t=this.add.text(480,200,'Mundo '+L+'\n'+LN[L-1],{fontFamily:'monospace',fontSize:'34px',color:'#ffd23f',stroke:'#000',strokeThickness:6,align:'center'}).setOrigin(.5).setScrollFactor(0);
+this.tweens.add({targets:t,alpha:0,delay:1800,duration:800,onComplete:()=>t.destroy()})}
+box(x,y,w,h,k){const t=this.add.tileSprite(x+w/2,y+h/2,w,h,k);this.sol.add(t);return t}
+fx(x,y,c,n){const e=this.add.particles(x,y,'spark',{speed:{min:60,max:240},lifespan:450,scale:{start:1,end:0},tint:c,emitting:false});e.explode(n);this.time.delayedCall(600,()=>e.destroy())}
+enemy(x,y,s){const L=this.lv,k=s?'e4':'e'+L,e=this.ene.create(x,y,k+'a');e.play(k);e.spk=s;e.sp=((s?60:75)+L*25)*D[DIF].s;e.setVelocityX(-e.sp);e.hop=L>=2&&!s;
+if(L==3&&!s&&Math.random()<.5){e.fly=1;e.body.allowGravity=false;e.by=y-70;e.bx=x;e.y=e.by}return e}
+pick(i){const k=i.texture.key;if(k=='coin'){ST.score+=10;SFX.coin();this.fx(i.x,i.y,0xffdd22,6)}else if(k=='bot'){if(ST.pl>=10)return;ST.pl++}else if(k=='mon'){if(ST.mo>=10)return;ST.mo++}
+else if(k=='book'){i.destroy();this.book();return}i.destroy()}
+book(){const L=this.lv,e=E.find(x=>x[0]==L&&!UN[x[1]])||E.find(x=>x[0]==L);UN[e[1]]=1;try{localStorage.setItem('sp_un',JSON.stringify(UN))}catch(x){}ST.score+=200;
+quiz(this,pickQ(L),ok=>{if(ok)ST.score+=500},'<b>📕 Material educativo: '+e[1]+'</b><br>'+e[2]+'<br><i>Registrado na enciclopédia. Agora, o desafio:</i>')}
+touch(e){if(!e.body.enable)return;const p=this.pl;if(!e.spk&&p.body.velocity.y>0&&p.body.bottom<e.body.top+14){this.kill(e);p.setVelocityY(-380)}else this.hurt()}
+kill(e){if(!e.body.enable)return;e.body.enable=false;SFX.kill();ST.score+=e.spk?250:100;this.fx(e.x,e.y,e.spk?0xff4444:0xffffff,14);this.tweens.add({targets:e,scaleY:.2,alpha:0,duration:250,onComplete:()=>e.destroy()})}
+hurt(fall){const n=this.time.now,p=this.pl;if(this.done||(!fall&&n<this.inv))return;ST.lives--;
+if(ST.lives<=0){this.done=1;this.physics.pause();msg(`<h1>Fim de jogo</h1><p>Pontuação: ${ST.score} · 🏆 Recorde: ${best()}</p><p>Revise a enciclopédia e tente de novo!</p>`,[['Tentar de novo',()=>startLv(this.lv,1)],['📊 Relatório',()=>report('msg')],['Menu inicial',toMenu]]);return}
+this.inv=n+2000;this.cameras.main.shake(220,.012);SFX.hit();p.setTint(0xff5555);this.time.delayedCall(300,()=>p.clearTint());this.tweens.add({targets:p,alpha:.3,yoyo:true,repeat:7,duration:120,onComplete:()=>p.setAlpha(1)});
+if(fall){p.setPosition(this.cpx,this.gy-60);p.setVelocity(0,0)}else p.setVelocity(p.flipX?220:-220,-320)}
+rec(){const n=this.time.now,p=this.pl;if(this.done||ST.pl<1||n<this.cdR)return;ST.pl--;this.cdR=n+15000;SFX.shot();
+const s=this.shots.create(p.x+(p.flipX?-20:20),p.y,'shot');s.setVelocityX(p.flipX?-480:480).setAngularVelocity(600);this.time.delayedCall(1500,()=>s.active&&s.destroy())}
+poly(){const n=this.time.now,p=this.pl;if(this.done||ST.mo<1||n<this.cdP)return;ST.mo--;this.cdP=n+15000;SFX.poly();
+const t=p.body.blocked.down?this.box(p.x+(p.flipX?-64:48),p.body.bottom-80,16,80,'bar'):this.box(p.x-48,p.body.bottom+4,96,16,'bar');
+this.time.delayedCall(6500,()=>t.active&&this.tweens.add({targets:t,alpha:.2,yoyo:true,repeat:5,duration:120}));this.time.delayedCall(8000,()=>t.destroy())}
+win(){if(this.fin)return;this.fin=1;ST.score+=1000;const L=this.lv;
+quiz(this,pickQ(L),ok=>{UL=Math.max(UL,L+1);sv('sp_ul',UL);if(ok)ST.score+=1000;this.done=1;this.physics.pause();
+SFX.win();msg(`<h1>Fase concluída!</h1><p>${LN[L-1]} vencida. ${ok?'Desafio respondido: +1000!':''}</p><p>Pontuação: ${ST.score} · Vidas: ${ST.lives} · 🏆 Recorde: ${best()}</p>`,[['Próxima fase',()=>startLv(L+1,0)],['📊 Relatório',()=>report('msg')],['Menu inicial',toMenu]])},'<b>🏁 Desafio do Mundo '+L+'</b><br>Acerte para ganhar 1000 pontos extras!')}
+bossTouch(){const p=this.pl,b=this.boss;if(!b.active)return;if(p.body.velocity.y>0&&p.body.bottom<b.body.top+20){p.setVelocityY(-450);this.bossQ()}else this.hurt()}
+bossQ(){const b=this.boss;if(this.bq||!b.active||this.done)return;this.bq=1;
+quiz(this,Q.B[this.bi%Q.B.length],ok=>{const p=this.pl;this.inv=this.time.now+1500;p.setVelocity(p.x<b.x?-300:300,-300);
+if(ok){this.bi++;b.hp--;b.setTint(0xffffff);this.time.delayedCall(200,()=>b.hp<=2?b.setTint(0xff7777):b.clearTint());if(b.hp==2){b.sp+=40;this.cameras.main.shake(400,.02)}
+if(b.hp<=0){this.done=1;ST.score+=5000;this.tweens.add({targets:b,alpha:0,angle:180,duration:600});this.bh.setText('');
+this.time.delayedCall(700,()=>{SFX.win();this.physics.pause();msg(`<h1>🏆 Vitória!</h1><p>A rede de ligações cruzadas do Senhor Termofixo se rompeu. Os polímeros do mundo estão livres!</p><p>Pontuação final: ${ST.score} · 🏆 Recorde: ${best()}</p>`,[['Jogar novamente',()=>startLv(1,1)],['📊 Relatório',()=>report('msg')],['Menu inicial',toMenu]])});return}}
+else{b.sp+=25;this.bi++}this.time.delayedCall(1500,()=>this.bq=0)},
+'<b>⚔️ Senhor Termofixo:</b> “Minhas ligações cruzadas me tornam indestrutível!”<br>Use a Química para quebrar a rede dele.')}
+update(t){if(this.done)return;const p=this.pl,b=p.body,K=this.k,n=this.time.now,JD=Phaser.Input.Keyboard.JustDown;
+const l=K.A.isDown||K.LEFT.isDown||T.l,rt=K.D.isDown||K.RIGHT.isDown||T.r,j=K.SPACE.isDown||K.W.isDown||K.UP.isDown||T.j;
+p.setVelocityX(l?-210:rt?210:0);if(l)p.flipX=true;if(rt)p.flipX=false;
+if(j&&b.blocked.down){p.setVelocityY(-560);SFX.jump();this.fx(p.x,p.body.bottom,0xeeeeee,5)}
+if((l||rt)&&b.blocked.down)p.play('p',true);else{p.anims.stop();p.setTexture(b.blocked.down?'pa':'pb')}
+if(JD(K.J))this.rec();if(JD(K.K))this.poly();
+if(p.x<16)p.x=16;if(p.y>620){this.hurt(true);return}
+if(!this.cp&&p.x>this.cpx&&this.cpx>80){this.cp=1;const c=this.add.text(this.cpx,this.gy-60,'✔ Checkpoint',{fontFamily:'monospace',fontSize:'14px',color:'#fff',stroke:'#000',strokeThickness:3}).setOrigin(.5);this.tweens.add({targets:c,y:'-=40',alpha:0,duration:1500})}
+this.ene.getChildren().slice().forEach(e=>{if(!e.body.enable)return;
+if(e.fly){if(Math.abs(p.x-e.bx)<450){e.bx+=Math.sign(p.x-e.bx)*1.4;e.by+=Math.sign(p.y-90-e.by)*.6}e.y=e.by+Math.sin(t/400+e.bx)*30;e.x=e.bx+Math.sin(t/1200+e.bx)*90;e.flipX=Math.cos(t/1200+e.bx)>0;
+if(n>(e.ft||0)&&Math.abs(p.x-e.x)<320){e.ft=n+2600;const s=this.esh.create(e.x,e.y+10,'resin');this.physics.moveToObject(s,p,170);this.time.delayedCall(3000,()=>s.active&&s.destroy())}}
+else{const eb=e.body,d=p.x-e.x;if(Math.abs(d)<420&&Math.abs(p.y-e.y)<220)e.ag=1;const near=e.ag&&Math.abs(d)<900;
+if(eb.blocked.down){let dir=near?(Math.sign(d)||1):(e.dir||-1);if(!near){if(eb.blocked.left)dir=1;else if(eb.blocked.right)dir=-1}
+const ac=Math.floor((e.x+dir*28)/32);let vx=dir*(near?Math.min(e.sp*1.25,190):e.sp);
+if(ac<0)dir=1,vx=e.sp;else if(!this.gm[ac]){if(near||e.hop){e.setVelocityY(-500);vx=dir*Math.max(e.sp,205)}else{dir=-dir;vx=-vx}}
+else if((dir<0&&eb.blocked.left)||(dir>0&&eb.blocked.right))e.setVelocityY(-470);
+else if(e.hop&&Math.random()<.006)e.setVelocityY(-400);
+e.dir=dir;e.setVelocityX(vx)}e.flipX=eb.velocity.x>0}
+if(e.y>620)e.destroy()});
+const B=this.boss;if(B&&B.active&&B.hp>0){this.bh.setPosition(B.x,B.y-64).setText('Senhor Termofixo '+'♥'.repeat(B.hp));
+if(p.x>this.W-900){const d=p.x-B.x;B.setVelocityX(Math.abs(d)>20?Math.sign(d)*B.sp:0);B.flipX=d>0;
+if(n>this.bj&&B.body.blocked.down){this.bj=n+2200;B.setVelocityY(-480)}
+if(n>this.bt){this.bt=n+1800;const s=this.esh.create(B.x,B.y-10,'resin');this.physics.moveToObject(s,p,290);if(B.hp<=2)[-.35,.35].forEach(a=>{const s2=this.esh.create(B.x,B.y-10,'resin');this.physics.velocityFromRotation(Phaser.Math.Angle.Between(B.x,B.y,p.x,p.y)+a,290,s2.body.velocity);this.time.delayedCall(4000,()=>s2.active&&s2.destroy())});this.time.delayedCall(4000,()=>s.active&&s.destroy())}}
+else B.setVelocityX(0);if(B.x<this.W-850)B.x=this.W-850}
+if(n>this.ht){this.ht=n+100;const cr=Math.max(0,this.cdR-n),ck=Math.max(0,this.cdP-n);
+$('hi').innerHTML=`❤️${ST.lives} ⭐${ST.score} | ♻️${ST.pl}/10 <span class="cd"><i style="width:${100-cr/150}%"></i></span> ${cr?Math.ceil(cr/1000)+'s':'OK'} | 🧬${ST.mo}/10 <span class="cd"><i style="width:${100-ck/150}%"></i></span> ${ck?Math.ceil(ck/1000)+'s':'OK'} | ${this.lv}: ${LN[this.lv-1]}`}}}
+const game=new Phaser.Game({type:Phaser.AUTO,parent:'g',width:960,height:540,pixelArt:true,backgroundColor:'#1b1530',
+physics:{default:'arcade',arcade:{gravity:{y:1100}}},scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+input:{activePointers:4},scene:[B,G]});
+</script></body></html>
